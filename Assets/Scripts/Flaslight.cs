@@ -1,3 +1,4 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -23,7 +24,8 @@ public class Flashlight : MonoBehaviour
     }
 
     public void OnFlashlight(InputAction.CallbackContext ctx){
- 
+
+        Debug.Log("Кнопка фонарик нажата!");
         flashlight.enabled = !flashlight.enabled;
         
     

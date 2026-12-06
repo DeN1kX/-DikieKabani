@@ -20,21 +20,26 @@ public class InteractionSystem : MonoBehaviour
     }
          
     private void OnEnable(){
+        inputAction.action.Enable();
         inputAction.action.performed += OnInteract;
     }
 
     private void OnDisable(){
         inputAction.action.performed -= OnInteract;
+        inputAction.action.Disable();
     }
 
     
     
      private void OnInteract(InputAction.CallbackContext context){
+        Debug.Log("Кнопка нажата!");
         if(Physics.Raycast(transform.position, transform.forward, out rayHit, rayDistance))
-        {
+        {   
+            Debug.Log("Луч попал в: " + rayHit.collider.name);
             IInteractable interactable = rayHit.collider.GetComponent<IInteractable>();
             if (interactable != null)
-            {
+            {   
+                Debug.Log("Взаимодействие с : " + rayHit.collider.name);
                 interactable.Interact();
             }
         }
