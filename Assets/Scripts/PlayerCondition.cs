@@ -27,13 +27,13 @@ class PlayerCondition : MonoBehaviour
 
     public float CurrentOxygen{
         get{return currentOxygen;}
-    private set{currentOxygen = value;}
+        private set{currentOxygen = value;}
     }
 
     public bool IsDead{
         get{return isDead;}
-    private 
-    set{isDead = value;}
+        private 
+        set{isDead = value;}
     } 
 
     
@@ -57,7 +57,7 @@ class PlayerCondition : MonoBehaviour
 
         if (playerController.IsSprinting && !isDead){
             DepletedOxygen(5f);
-            //Debug.Log("LOx");
+            
         } 
 
     }
