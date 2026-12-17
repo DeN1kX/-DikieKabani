@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class Lever : MonoBehaviour, IInteractable
@@ -6,7 +7,8 @@ public class Lever : MonoBehaviour, IInteractable
     [SerializeField] private LeverPuzzle puzzle;
 
     public void Interact()
-    {
+    {   
+        Debug.Log("Взаимодействие произведено");
         if (puzzle == null)
         {
             return;

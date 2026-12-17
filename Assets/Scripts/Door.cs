@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-public class Door : MonoBehaviour
+public class Door : MonoBehaviour, IInteractable
 {
     [SerializeField] private float openHeight = 3f;
     [SerializeField] private float openSpeed = 2f;
@@ -19,7 +19,8 @@ public class Door : MonoBehaviour
 
 
     public void Interact()
-    {
+    {   
+        Debug.Log("Взаимодействие с дверью");
         isOpen = !isOpen;
     }
     public void Update()
