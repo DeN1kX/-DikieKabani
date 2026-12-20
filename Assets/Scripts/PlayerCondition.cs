@@ -12,6 +12,7 @@ class PlayerCondition : MonoBehaviour
     [SerializeField] private bool depletedZoneOxygen = false; //зона разряженного воздух типа кислород должен тратиться
     [SerializeField] private float depletedOxygenAmount = 1f; //количество затрачиваемого кислорода в зоне разряженной атмосферы
     private PlayerController playerController;
+    
 
     public float MaxHealth{
         get{return maxHealth;}
@@ -42,6 +43,7 @@ class PlayerCondition : MonoBehaviour
         currentHealth = maxHealth;
         currentOxygen = maxOxygen;
         playerController = GetComponent<PlayerController>();
+        
     }
     
     private void Update(){
@@ -55,7 +57,7 @@ class PlayerCondition : MonoBehaviour
              RefillOxygen(2.5f);
         }
 
-        if (playerController.IsSprinting && !isDead){
+        if (playerController.IsSprinting && !isDead && playerController.IsMoving){ 
             DepletedOxygen(5f);
             
         } 
@@ -89,5 +91,8 @@ class PlayerCondition : MonoBehaviour
         currentOxygen = Mathf.Clamp(currentOxygen, 0f, 100f);
     }
 
-
+    public void RefillOxygen()
+    {
+        currentOxygen = 100f;
+    }
 }
