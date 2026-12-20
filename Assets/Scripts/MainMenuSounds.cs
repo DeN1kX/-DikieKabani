@@ -23,5 +23,6 @@ public class MainMenuSounds : MonoBehaviour
     public void PlayButtonClick()
     {
         audioSource.PlayOneShot(buttonClick);
+        
     }
 }
