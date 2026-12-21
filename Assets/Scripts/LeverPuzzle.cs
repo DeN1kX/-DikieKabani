@@ -1,9 +1,16 @@
+
 using UnityEngine;
 using UnityEngine.Events;
 
 public class LeverPuzzle : MonoBehaviour
 {
     [SerializeField] private int[] correctSequence = { 3, 1, 2 };
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip activationSound;
+    [SerializeField] private AudioClip wrongSound;
+
+    private bool[] soundPlayed = new bool[4];
+
     private int currentStep = 0;
     private bool isSolved = false;
 
@@ -16,6 +23,13 @@ public class LeverPuzzle : MonoBehaviour
 
         if (leverNumber == correctSequence[currentStep])
         {
+
+            if (!soundPlayed[leverNumber])
+            {
+                audioSource.PlayOneShot(activationSound);
+                soundPlayed[leverNumber] = true;
+            }
+
             currentStep++;
 
             if (currentStep >= correctSequence.Length)
@@ -26,13 +40,14 @@ public class LeverPuzzle : MonoBehaviour
         else
         {
             currentStep = 0;
+
+            audioSource.PlayOneShot(wrongSound);
         }
     }
 
     private void SolvePuzzle()
     {
         isSolved = true;
-
         onPuzzleSolved?.Invoke();
     }
 }

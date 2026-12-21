@@ -8,7 +8,7 @@ public class DoorTrigger : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
-            door.Interact();
+            //door.Interact();
         }
     }
 }
