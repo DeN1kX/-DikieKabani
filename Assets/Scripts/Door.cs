@@ -5,6 +5,7 @@ public class Door : MonoBehaviour
 {
     [SerializeField] private float openHeight = 3f;
     [SerializeField] private float openSpeed = 2f;
+    [SerializeField] private AudioSource doorAudio;
 
     private Vector3 startPosition;
     private Vector3 openPosition;
@@ -17,11 +18,14 @@ public class Door : MonoBehaviour
         openPosition = startPosition + Vector3.up * openHeight;
     }
 
-
-    public void Interact()
+    public void OpenDoor()
     {
         isOpen = !isOpen;
+
+        if (doorAudio != null)
+            doorAudio.Play();
     }
+
     public void Update()
     {
         Vector3 targetPosition;
