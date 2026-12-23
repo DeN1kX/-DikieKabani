@@ -1,141 +1,117 @@
 using UnityEngine;
-using UnityEngine.AI;
+using System.Collections.Generic;
 
 public class MonsterController : MonoBehaviour
 {
-    // что монстр делает прямо сейчас
-    enum State { Patrol, Chase, Search }
+    // что монстр делает сейчас
+    enum State { Patrol, Chase, Search, Return }
     State state = State.Patrol;
 
     public Transform player;
-    public Transform[] rooms;           // по одной точке в центре каждой комнаты
+    public Transform[] points;          // точки патруля (в комнатах, на поворотах, у лестниц)
 
-    public float walkSpeed = 2f;        // скорость обычной ходьбы
-    public float chaseSpeed = 4f;       // скорость погони
-
-    public float viewDistance = 15f;
-    public float hearDistance = 8f;     // на каком расстоянии слышит бегущего игрока
-    public float viewAngle = 45f;       // угол в каждую сторону (конус = 90)
-    public float playerHeight = 1f;     // высота "груди" игрока
-
-    public float waitTime = 1.5f;       // сколько осматривается на каждой точке
+    public float walkSpeed = 2f;
+    public float chaseSpeed = 4f;
+    public float waitTime = 2f;         // сколько стоит на точке патруля
     public float searchTime = 4f;       // сколько ищет игрока на месте
 
-    public int wanderTimes = 3;        // сколько случайных точек обходит в комнате
-    public float roomRadius = 10f;       // радиус комнаты
-    public float wallDistance = 1.5f;   // не выбирает точки ближе этого расстояния к стенам
-    public float minStepDistance = 4f;  // новая точка не ближе этого расстояния от монстра
-    public float huntChance = 0.6f;     // шанс идти в комнату, где игрок (от 0 до 1)
+    public float viewDistance = 10f;
+    public float viewAngle = 45f;       // угол в каждую сторону от взгляда
+    public float hearDistance = 8f;     // на каком расстоянии слышит бегущего игрока
 
-    public float attackDistance = 1.5f; // с какого расстояния бьёт
-    public float attackDamage = 34f;    // сколько урона наносит
-    public float attackCooldown = 1.5f; // пауза между ударами (секунды)
-    public float stunTime = 3f;         //  сколько стоит после удара, пока игрок убегает
-    PlayerCondition playerCondition;
-    PlayerController playerController;  // чтобы знать, бежит ли игрок
-    CharacterController playerBody;     // чтобы знать, двигается ли игрок
-    DamageEffect damageEffect;          // красный эффект по краям экрана
+    public float attackDistance = 1.5f;
+    public float attackDamage = 34f;
+    public float stunTime = 3f;         // пауза после удара: игрок успевает убежать
 
-    NavMeshAgent agent;
-    Renderer rend;
-    Vector3 lastSeen;
+    int number = 0;                     // номер точки, к которой идём
+    bool waiting;                       // стоим на точке?
     float waitTimer;
     float searchTimer;
-    float attackTimer;
-    float stunTimer;                    //  таймер паузы после удара
-    bool waiting;
-    int currentRoom;
-    int wanderCount;
+    float stunTimer;
+    Vector3 lastSeen;                   // где в последний раз видели игрока
+    List<Vector3> trail = new List<Vector3>();   // "хлебные крошки": где был монстр во время погони
+
+    Renderer rend;
+    CharacterController playerBody;
+    PlayerController playerController;
+    PlayerCondition playerCondition;
+    DamageEffect damageEffect;
+
     void Start()
     {
-        agent = GetComponent<NavMeshAgent>();
         rend = GetComponent<Renderer>();
-
-        // ищем здоровье игрока (на самом игроке или рядом с ним)
-        playerCondition = player.GetComponentInParent<PlayerCondition>();
-        if (playerCondition == null)
-        {
-            playerCondition = player.GetComponentInChildren<PlayerCondition>();
-        }
-        if (playerCondition == null)
-        {
-            Debug.LogError("У игрока не найден скрипт PlayerCondition!");
-        }
-
-        // для слуха: бежит ли игрок и двигается ли он
-        playerController = player.GetComponentInParent<PlayerController>();
         playerBody = player.GetComponentInParent<CharacterController>();
-
-        // красный эффект при ударе
+        playerController = player.GetComponentInParent<PlayerController>();
+        playerCondition = player.GetComponentInParent<PlayerCondition>();
         damageEffect = FindFirstObjectByType<DamageEffect>();
-
-        GoToRoom(NearestRoom(transform.position));
     }
 
     void Update()
     {
-        // игрок мёртв: монстр останавливается
-        if (playerCondition != null && playerCondition.IsDead)
-        {
-            agent.isStopped = true;
-            return;
-        }
+        // игрок мёртв: монстр ничего не делает
+        if (playerCondition.IsDead) return;
 
-        // таймеры
-        attackTimer = attackTimer - Time.deltaTime;
+        // пауза после удара
         stunTimer = stunTimer - Time.deltaTime;
-
-        bool sees = CanSeePlayer();
-        bool hears = CanHearPlayer();
-
-        if (sees || hears)
-        {
-            state = State.Chase;
-            lastSeen = player.position;
-        }
-        else if (state == State.Chase)
-        {
-            state = State.Search;
-            searchTimer = searchTime;
-            agent.speed = chaseSpeed;
-            agent.SetDestination(lastSeen);
-        }
-
-        // после удара монстр стоит на месте и даёт игроку убежать
         if (stunTimer > 0)
         {
-            agent.isStopped = true;
             rend.material.color = Color.magenta;
             return;
         }
-        agent.isStopped = false;
+
+        if (CanSeePlayer())
+        {
+            // погоня началась из патруля: начинаем записывать путь
+            if (state == State.Patrol)
+            {
+                trail.Clear();
+                trail.Add(transform.position);
+            }
+            state = State.Chase;
+            lastSeen = PlayerCenter();
+        }
+        else if (state == State.Chase)
+        {
+            // потеряли игрока
+            state = State.Search;
+            searchTimer = searchTime;
+        }
+        else if (PlayerIsLoud())
+        {
+            // услышал бег: стоит и поворачивается к игроку
+            LookFlat(player.position);
+            return;
+        }
 
         if (state == State.Patrol) Patrol();
         if (state == State.Chase) Chase();
         if (state == State.Search) Search();
+        if (state == State.Return) ReturnToPost();
     }
 
     void Patrol()
     {
         rend.material.color = Color.white;
-        agent.speed = walkSpeed;
+        if (points.Length == 0) return;
 
-        if (rooms.Length == 0) return;
-
+        // стоим на точке и осматриваемся
         if (waiting)
         {
             transform.Rotate(0, 60 * Time.deltaTime, 0);
             waitTimer = waitTimer - Time.deltaTime;
-
             if (waitTimer <= 0)
             {
                 waiting = false;
-                NextStep();
+                number = (number + 1) % points.Length;   // следующая точка по кругу
             }
             return;
         }
 
-        if (!agent.pathPending && agent.remainingDistance < 0.5f)
+        // идём к текущей точке
+        Vector3 target = points[number].position;
+        MoveTo(target, walkSpeed);
+
+        if (Vector3.Distance(transform.position, target) < 0.2f)
         {
             waiting = true;
             waitTimer = waitTime;
@@ -145,45 +121,20 @@ public class MonsterController : MonoBehaviour
     void Chase()
     {
         rend.material.color = Color.red;
-        agent.speed = chaseSpeed;
+        AddTrail();
+        Vector3 target = PlayerCenter();
 
-        float distance = Vector3.Distance(transform.position, player.position);
-
-        // игрок рядом: останавливаемся и бьём
-        if (distance < attackDistance)
+        if (Vector3.Distance(transform.position, target) < attackDistance)
         {
-            agent.SetDestination(transform.position); // стоим на месте
-
-            // поворачиваемся к игроку (только по горизонтали)
-            Vector3 look = new Vector3(player.position.x, transform.position.y, player.position.z);
-            transform.LookAt(look);
-
-            if (attackTimer <= 0)
-            {
-                Attack();
-                attackTimer = attackCooldown; // пауза до следующего удара
-                stunTimer = stunTime;         // и монстр замирает, игрок может бежать
-            }
+            // рядом: бьём и замираем
+            LookFlat(target);
+            playerCondition.TakeDamage(attackDamage);
+            if (damageEffect != null) damageEffect.Flash();
+            stunTimer = stunTime;
         }
         else
         {
-            // игрок далеко: бежим к нему
-            agent.SetDestination(player.position);
-        }
-    }
-
-    void Attack()
-    {
-        if (playerCondition != null)
-        {
-            playerCondition.TakeDamage(attackDamage);
-            Debug.Log("Монстр ударил! Здоровье игрока: " + playerCondition.CurrentHealth);
-        }
-
-        // красная вспышка по краям экрана
-        if (damageEffect != null)
-        {
-            damageEffect.Flash();
+            MoveTo(target, chaseSpeed);
         }
     }
 
@@ -191,190 +142,105 @@ public class MonsterController : MonoBehaviour
     {
         rend.material.color = Color.yellow;
 
-        if (agent.pathPending || agent.remainingDistance > 0.5f)
+        // идём туда, где видели игрока
+        if (Vector3.Distance(transform.position, lastSeen) > 0.5f)
         {
+            AddTrail();
+            MoveTo(lastSeen, chaseSpeed);
             return;
         }
 
+        // пришли: осматриваемся
         transform.Rotate(0, 90 * Time.deltaTime, 0);
         searchTimer = searchTimer - Time.deltaTime;
-
-        if (searchTimer <= 0)
-        {
-            state = State.Patrol;
-            GoToRoom(NearestRoom(transform.position));
-        }
+        if (searchTimer <= 0) state = State.Return;
     }
 
-    void GoToRoom(int index)
+    void ReturnToPost()
     {
-        if (rooms.Length == 0) return;
+        rend.material.color = Color.white;
 
-        currentRoom = index;
-        wanderCount = 0;
-        waiting = false;
-        agent.SetDestination(rooms[index].position);
-    }
-
-    void NextStep()
-    {
-        if (wanderCount >= wanderTimes)
+        // крошки закончились: мы там, где началась погоня
+        if (trail.Count == 0)
         {
-            GoToRoom(ChooseNextRoom());
+            state = State.Patrol;   // продолжаем патруль с той же точки
             return;
         }
 
-        wanderCount = wanderCount + 1;
-        agent.SetDestination(RandomPointInRoom());
+        // идём к последней крошке (назад по своему же пути)
+        Vector3 target = trail[trail.Count - 1];
+        MoveTo(target, walkSpeed);
+
+        // дошли: выбрасываем эту крошку и идём к следующей
+        if (Vector3.Distance(transform.position, target) < 0.2f)
+        {
+            trail.RemoveAt(trail.Count - 1);
+        }
     }
 
-    int ChooseNextRoom()
+    // кладём крошку, если отошли от предыдущей больше чем на метр
+    void AddTrail()
     {
-        if (Random.value < huntChance)
+        if (trail.Count == 0 || Vector3.Distance(transform.position, trail[trail.Count - 1]) > 0.5f)
         {
-            return NearestRoom(player.position);
+            trail.Add(transform.position);
         }
-
-        if (rooms.Length == 1) return 0;
-
-        int index = Random.Range(0, rooms.Length);
-        while (index == currentRoom)
-        {
-            index = Random.Range(0, rooms.Length);
-        }
-        return index;
-    }
-
-    int NearestRoom(Vector3 position)
-    {
-        int best = 0;
-        float bestDistance = Mathf.Infinity;
-
-        for (int i = 0; i < rooms.Length; i++)
-        {
-            float distance = Vector3.Distance(position, rooms[i].position);
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = i;
-            }
-        }
-        return best;
-    }
-
-    // случайная точка внутри комнаты: достижимая, не у стены и не рядом с монстром
-    Vector3 RandomPointInRoom()
-    {
-        Vector3 center = rooms[currentRoom].position;
-
-        for (int i = 0; i < 30; i++)
-        {
-            Vector3 random = center + Random.insideUnitSphere * roomRadius;
-            random.y = center.y;
-
-            NavMeshHit hit;
-            if (NavMesh.SamplePosition(random, out hit, 2f, NavMesh.AllAreas))
-            {
-                // слишком близко к монстру? пробуем другую точку
-                if (Vector3.Distance(hit.position, transform.position) < minStepDistance)
-                {
-                    continue;
-                }
-
-                // слишком близко к стене? пробуем другую точку
-                NavMeshHit edge;
-                if (NavMesh.FindClosestEdge(hit.position, out edge, NavMesh.AllAreas))
-                {
-                    if (edge.distance < wallDistance)
-                    {
-                        continue;
-                    }
-                }
-
-                // до точки можно дойти?
-                NavMeshPath path = new NavMeshPath();
-                if (agent.CalculatePath(hit.position, path) && path.status == NavMeshPathStatus.PathComplete)
-                {
-                    return hit.position;
-                }
-            }
-        }
-
-        // ничего не нашли, идём в центр
-        return center;
-    }
-    // слышит ли монстр игрока: игрок бежит и находится близко
-    bool CanHearPlayer()
-    {
-        if (playerController == null || playerBody == null)
-        {
-            return false;
-        }
-
-        // игрок не бежит: тихо
-        if (!playerController.IsSprinting)
-        {
-            return false;
-        }
-
-        // игрок зажал бег, но стоит на месте: тоже тихо
-        if (playerBody.velocity.magnitude < 0.5f)
-        {
-            return false;
-        }
-
-        float distance = Vector3.Distance(transform.position, player.position);
-        return distance < hearDistance;
     }
 
     bool CanSeePlayer()
     {
-        if (player == null)
-        {
-            return false;
-        }
-
         Vector3 eyes = transform.position + Vector3.up * 0.5f;
-        Vector3 target = player.position + Vector3.up * playerHeight;
+        Vector3 direction = PlayerCenter() - eyes;
 
-        // если у игрока есть коллайдер, целимся в его центр
-        Collider col = player.GetComponentInChildren<Collider>();
-        if (col != null)
-        {
-            target = col.bounds.center;
-        }
+        // 1. далеко?
+        if (direction.magnitude > viewDistance) return false;
 
-        Vector3 direction = target - eyes;
+        // 2. не в конусе?
+        if (Vector3.Angle(transform.forward, direction) > viewAngle) return false;
 
-        // 1. далеко
-        if (direction.magnitude > viewDistance)
-        {
-            return false;
-        }
-
-        // 2. не в конусе
-        if (Vector3.Angle(transform.forward, direction) > viewAngle)
-        {
-            return false;
-        }
-
-        // 3. пускаем луч и смотрим, что он задел ПЕРВЫМ
+        // 3. стена? смотрим, что луч заденет первым
         RaycastHit hit;
         if (Physics.Raycast(eyes, direction.normalized, out hit, direction.magnitude + 1f, ~0, QueryTriggerInteraction.Ignore))
         {
             return hit.transform.IsChildOf(player);
         }
-
         return false;
     }
 
+    // игрок бежит и находится близко
+    bool PlayerIsLoud()
+    {
+        if (!playerController.IsSprinting) return false;
+        if (playerBody.velocity.magnitude < 0.5f) return false;
+        return Vector3.Distance(transform.position, player.position) < hearDistance;
+    }
+
+    // центр тела игрока (на любой высоте, в том числе на лестнице)
+    Vector3 PlayerCenter()
+    {
+        return playerBody.bounds.center;
+    }
+
+    // повернуться к цели (только по горизонтали)
+    void LookFlat(Vector3 target)
+    {
+        Vector3 flat = new Vector3(target.x, transform.position.y, target.z);
+        if (flat != transform.position) transform.LookAt(flat);
+    }
+
+    // повернуться к цели и сделать шаг
+    void MoveTo(Vector3 target, float speed)
+    {
+        LookFlat(target);
+        transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
+    }
+
+    // жёлтые линии: угол обзора (виден, когда монстр выделен)
     void OnDrawGizmosSelected()
     {
-        Gizmos.color = Color.yellow;
         Vector3 eyes = transform.position + Vector3.up * 0.5f;
-        Vector3 left = Quaternion.Euler(0, -viewAngle, 0) * transform.forward;
-        Vector3 right = Quaternion.Euler(0, viewAngle, 0) * transform.forward;
-        Gizmos.DrawRay(eyes, left * viewDistance);
-        Gizmos.DrawRay(eyes, right * viewDistance);
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawRay(eyes, Quaternion.Euler(0, -viewAngle, 0) * transform.forward * viewDistance);
+        Gizmos.DrawRay(eyes, Quaternion.Euler(0, viewAngle, 0) * transform.forward * viewDistance);
     }
 }
