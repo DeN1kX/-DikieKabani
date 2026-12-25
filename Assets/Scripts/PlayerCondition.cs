@@ -9,7 +9,7 @@ class PlayerCondition : MonoBehaviour
     [SerializeField] private float maxOxygen = 100f;
     private float currentOxygen;
     private bool isDead;
-    [SerializeField] private bool depletedZoneOxygen = false; //зона разряженного воздух типа кислород должен тратиться
+    [SerializeField] public bool depletedZoneOxygen = false; //зона разряженного воздух типа кислород должен тратиться
     [SerializeField] private float depletedOxygenAmount = 1f; //количество затрачиваемого кислорода в зоне разряженной атмосферы
     private PlayerController playerController;
     
