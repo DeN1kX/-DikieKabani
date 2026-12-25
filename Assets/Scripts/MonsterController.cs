@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Audio;
 
 public class MonsterController : MonoBehaviour
 {
@@ -16,12 +17,17 @@ public class MonsterController : MonoBehaviour
     float dangerTimer;
     int lastPoint = -1;
     PlayerCondition playerCondition;
+    public AudioClip appearSound;
+    AudioSource audioSource;
+
 
     void Start()
     {
         playerCondition = player.GetComponentInParent<PlayerCondition>();
+        audioSource = GetComponent<AudioSource>();
         Hide();
     }
+
 
     void Update()
     {
@@ -42,8 +48,10 @@ public class MonsterController : MonoBehaviour
         }
     }
 
+
     void Show()
     {
+
         int index = Random.Range(0, points.Length);
         while (index == lastPoint && points.Length > 1)
         {
@@ -55,7 +63,14 @@ public class MonsterController : MonoBehaviour
         model.SetActive(true);
         visible = true;
         timer = stayTime;
+
+
+        if (audioSource != null && appearSound != null)
+        {
+            audioSource.PlayOneShot(appearSound);
+        }
     }
+
 
     void Hide()
     {
