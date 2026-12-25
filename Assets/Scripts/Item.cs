@@ -1,4 +1,3 @@
-
 using UnityEngine;
 
 public class Item : MonoBehaviour, IInteractable
@@ -15,5 +14,9 @@ public class Item : MonoBehaviour, IInteractable
         GetComponent<MeshRenderer>().enabled = false;
         GetComponent<Collider>().enabled = false;
         
+    }
+    
+    public override string ToString(){
+        return $"[{itemName} x{itemAmount}]";
     }
 }
