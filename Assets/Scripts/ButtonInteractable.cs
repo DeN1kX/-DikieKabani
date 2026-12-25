@@ -4,7 +4,7 @@ public class ButtonInteractable : MonoBehaviour, IInteractable
 {
     [SerializeField] private Door door;
 
-    public void Interact()
+    public virtual void Interact()
     {
         if (door == null) return;
 
